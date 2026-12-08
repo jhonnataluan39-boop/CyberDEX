@@ -31,35 +31,56 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Extract cyberDEX project
+        shell: bash
+        run: |
+          set -e
+
+          if [ ! -f cyberDEX-github.zip ]; then
+            echo "ERROR: cyberDEX-github.zip not found!"
+            exit 1
+          fi
+
+          mkdir -p source
+
+          unzip -o cyberDEX-github.zip -d source
+
+          echo "ZIP extracted successfully"
+
+          find source -maxdepth 4 -type f | sort
+
       - name: Locate Gradle project
         id: locate
         shell: bash
         run: |
-          echo "Searching for Gradle project..."
+          set -e
 
-          SETTINGS=$(find . \
+          SETTINGS=$(find source \
             -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -not -path '*/.gradle/*' \
             | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
             echo "ERROR: settings.gradle not found!"
-            echo "Repository contents:"
-            find . -maxdepth 4 -type f | sort
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
+
+          if [ ! -f "$PROJECT_DIR/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/build.gradle.kts" ]; then
+            echo "ERROR: Root build.gradle not found!"
+            exit 1
+          fi
 
           echo "Project found: $PROJECT_DIR"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Verify Android SDK
         run: |
-          echo "Android SDK: $ANDROID_HOME"
-          ls -la "$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms"
+          echo "Checking Android SDK..."
+          test -d "$ANDROID_HOME/platforms/android-35"
+          echo "Android SDK 35 found!"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -75,6 +96,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cyberDEX-debug-apk
-          path: |
-            **/build/outputs/apk/debug/*.apk
+          path: source/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7

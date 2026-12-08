@@ -22,7 +22,7 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -31,12 +31,35 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Locate Gradle project
+        id: locate
+        shell: bash
+        run: |
+          echo "Searching for Gradle project..."
+
+          SETTINGS=$(find . \
+            -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -not -path '*/.gradle/*' \
+            | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle not found!"
+            echo "Repository contents:"
+            find . -maxdepth 4 -type f | sort
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          echo "Project found: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
       - name: Verify Android SDK
         run: |
-          echo "Android SDK:"
-          ls -la $ANDROID_HOME
-          echo "Installed platforms:"
-          ls $ANDROID_HOME/platforms
+          echo "Android SDK: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -44,11 +67,14 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build cyberDEX
-        run: gradle --no-daemon assembleDebug
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: cyberDEX-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            **/build/outputs/apk/debug/*.apk
           if-no-files-found: error
